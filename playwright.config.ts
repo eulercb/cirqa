@@ -1,0 +1,2 @@
+import { defineConfig } from '@playwright/test';
+export default defineConfig({testDir:'./tests', fullyParallel:true, use:{baseURL:'http://localhost:4173', browserName:'chromium', launchOptions:process.env.CI ? {} : {executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'}}, webServer:{command:'npm run preview -- --port 4173',url:'http://localhost:4173',reuseExistingServer:!process.env.CI}});

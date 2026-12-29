@@ -1,0 +1,3 @@
+import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+export default defineConfig({ plugins: [VitePWA({ injectRegister: false, registerType: 'prompt', manifest: { name: 'CIRQA · Your daily rhythm', short_name: 'CIRQA', description: 'Manage your CIRQA alarm plans offline.', theme_color: '#edf1eb', background_color: '#edf1eb', display: 'standalone', start_url: '/', scope: '/', icons: [{src:'/icon-192.png',sizes:'192x192',type:'image/png',purpose:'any'},{src:'/icon-512.png',sizes:'512x512',type:'image/png',purpose:'any'},{src:'/icon-maskable.png',sizes:'512x512',type:'image/png',purpose:'maskable'}] }, workbox: { globPatterns: ['**/*.{js,css,html,png,svg,ico}'], cleanupOutdatedCaches: true } })] });
