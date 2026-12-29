@@ -299,3 +299,120 @@ test("cancelling the browser chooser leaves the UI usable without claiming a con
   ).toBeEnabled();
   await expect(page.locator("#add-band")).toBeDisabled();
 });
+
+test("a browser-permitted device connects directly without invoking the chooser", async () => {
+  const band = new SimulatedBand();
+  band.requestDevice = async () => {
+    throw Error("Chooser must not be opened");
+  };
+  const client = new GarminClient();
+  try {
+    await client.connect(band, band.device);
+    expect(client.connected).toBe(true);
+    expect((await client.readAlarms()).alarms).toHaveLength(1);
+    expect(band.writes).toBe(0);
+  } finally {
+    client.disconnect();
+  }
+});
+
+const rememberedInject =
+  inject +
+  `
+window.chooserCalls = 0;
+navigator.bluetooth.getDevices = async () => [window.testBand.device];
+navigator.bluetooth.requestDevice = async () => { window.chooserCalls++; throw new Error('Chooser must not be opened for an allowed band'); };
+`;
+
+test("previously allowed bands reconnect after reload without scanning or automatic connection", async ({
+  page,
+}) => {
+  await page.addInitScript(rememberedInject);
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", {
+      name: "Reconnect CIRQA Smart Band",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.locator("#band-badge")).toHaveText("Disconnected");
+  await page
+    .getByRole("button", { name: "Reconnect CIRQA Smart Band", exact: true })
+    .click();
+  await expect(page.locator("#band-alarm-list .alarm-card")).toHaveCount(1);
+  expect(await page.evaluate(() => (window as any).chooserCalls)).toBe(0);
+  await expect(page.getByRole("button", { name: "Find and allow band", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Reconnect band", exact: true })
+    .click();
+  await expect(page.locator("#band-alarm-list .alarm-card")).toHaveCount(1);
+  await page.reload();
+  await expect(page.locator("#band-badge")).toHaveText("Disconnected");
+  await page
+    .getByRole("button", { name: "Reconnect band", exact: true })
+    .click();
+  await expect(page.locator("#band-alarm-list .alarm-card")).toHaveCount(1);
+  expect(await page.evaluate(() => (window as any).chooserCalls)).toBe(0);
+});
+
+test("Android pairing alone is explained, and first browser access uses the explicit chooser", async ({
+  page,
+}) => {
+  await page.addInitScript(
+    inject +
+      `
+    window.chooserCalls = 0;
+    navigator.bluetooth.getDevices = async () => [];
+    const choose = navigator.bluetooth.requestDevice;
+    navigator.bluetooth.requestDevice = async options => { window.chooserCalls++; return choose(options); };
+  `,
+  );
+  await page.goto("/");
+  await expect(page.locator("#saved-bands-message")).toContainText(
+    "Android’s paired-device list is separate",
+  );
+  expect(await page.evaluate(() => (window as any).chooserCalls)).toBe(0);
+  await expect(page.locator("#saved-band-list button")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Find and allow band", exact: true })
+    .click();
+  await expect(page.locator("#band-alarm-list .alarm-card")).toHaveCount(1);
+  expect(await page.evaluate(() => (window as any).chooserCalls)).toBe(1);
+});
+
+test("failure to enumerate permissions still allows an explicit first-time chooser", async ({
+  page,
+}) => {
+  await page.addInitScript(
+    inject +
+      `navigator.bluetooth.getDevices = async () => { throw new Error('Permission enumeration unavailable'); };`,
+  );
+  await page.goto("/");
+  await expect(page.locator("#saved-bands-message")).toContainText(
+    "Could not check browser device permissions",
+  );
+  await page
+    .getByRole("button", { name: "Find and allow band", exact: true })
+    .click();
+  await expect(page.locator("#band-alarm-list .alarm-card")).toHaveCount(1);
+});
+
+test("an unreachable remembered band reports a connection error without opening a chooser", async ({
+  page,
+}) => {
+  await page.addInitScript(
+    rememberedInject +
+      `window.testBand.device.gatt.connect = async () => { throw new DOMException('Unavailable', 'NetworkError'); };`,
+  );
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Reconnect CIRQA Smart Band", exact: true })
+    .click();
+  await expect(page.locator("#band-error")).toContainText(
+    "The band is not reachable",
+  );
+  await expect(page.locator("#band-badge")).toHaveText("Disconnected");
+  await expect(page.locator("#add-band")).toBeDisabled();
+  expect(await page.evaluate(() => (window as any).chooserCalls)).toBe(0);
+});

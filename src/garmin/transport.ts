@@ -40,6 +40,7 @@ export interface BandDevice extends EventTarget {
   gatt?: GattServer;
 }
 export interface BluetoothAccess {
+  getDevices?(): Promise<BandDevice[]>;
   requestDevice(options: {
     filters: { name: string }[];
     optionalServices: string[];
@@ -132,13 +133,15 @@ export class GarminLink {
   get id() {
     return this.device?.id ?? "";
   }
-  async connect(bluetooth: BluetoothAccess) {
+  async connect(bluetooth: BluetoothAccess, permittedDevice?: BandDevice) {
     if (this.device) this.disconnect();
     // Called directly from the user's click to preserve browser Bluetooth activation.
-    const device = await bluetooth.requestDevice({
-      filters: [{ name: "CIRQA Smart Band" }],
-      optionalServices: [ML_SERVICE],
-    });
+    const device =
+      permittedDevice ??
+      (await bluetooth.requestDevice({
+        filters: [{ name: "CIRQA Smart Band" }],
+        optionalServices: [ML_SERVICE],
+      }));
     this.device = device;
     this.closed = false;
     this.writes = Promise.resolve();

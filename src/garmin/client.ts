@@ -11,7 +11,12 @@ import {
   requiredBytes,
   type Proto,
 } from "./protobuf";
-import { Events, GarminLink, type BluetoothAccess } from "./transport";
+import {
+  Events,
+  GarminLink,
+  type BandDevice,
+  type BluetoothAccess,
+} from "./transport";
 import { readSettings, type AlarmSnapshot } from "./fit";
 const ACK = 5000,
   UPLOAD = 5003,
@@ -55,14 +60,14 @@ export class GarminClient {
   get version() {
     return this.firmware;
   }
-  async connect(bluetooth: BluetoothAccess) {
+  async connect(bluetooth: BluetoothAccess, permittedDevice?: BandDevice) {
     this.infoReceived = false;
     this.configReceived = false;
     this.typeName = "";
     this.maxPacket = 512;
     this.fragments.clear();
     try {
-      await this.link.connect(bluetooth);
+      await this.link.connect(bluetooth, permittedDevice);
       if (!this.infoReceived || !this.configReceived) {
         await this.packets.wait(
           () => this.infoReceived && this.configReceived,

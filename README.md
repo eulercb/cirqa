@@ -5,10 +5,14 @@ An installable, offline-capable alarm manager for the **Garmin CIRQA Smart Band*
 ## Bluetooth alarm management
 
 1. Open the app over HTTPS in a browser with Web Bluetooth, such as Chrome on Android or desktop. **Safari on iPhone does not support Web Bluetooth.** Installing a PWA does not change browser support.
-2. Keep CIRQA nearby, put it into its pairing/discovery mode, and pause Gadgetbridge or Garmin Connect so another app is not using the connection. Complete any pairing prompt from your operating system.
-3. Choose **Connect band**, then select **CIRQA Smart Band** in the browser chooser. The app reads the band automatically. **Read from band** refreshes the list.
-4. In **On your band**, use **Add band alarm**, edit, enable/disable, or delete. Saving sends the band its updated alarm settings, then reads the settings back. A successful write acknowledgement alone is never displayed as verified success.
-5. Keep the app open through the operation. Use **Disconnect** before returning to Gadgetbridge or Garmin Connect.
+2. Keep CIRQA nearby and pause Gadgetbridge or Garmin Connect so another app is not using the connection.
+3. If this site already has permission in the same browser, choose its **Reconnect CIRQA Smart Band** entry under **On your band**, or **Reconnect band** at the top. This reuses `navigator.bluetooth.getDevices()` and connects directly without a new chooser. Use **Refresh allowed bands** if permissions changed. The list does not connect automatically.
+4. For initial browser permission, choose **Find and allow band** (or **Connect band** when no prior grant exists) and select **CIRQA Smart Band**. It must be discoverable for the chooser. Complete any OS pairing prompt. An existing Android Bluetooth pairing does **not** grant a website access, and Web Bluetooth cannot enumerate Android's entire bonded-device list. Do not forget/reset the band merely to clear browser discovery; use its supported discovery/connectable mode. A remembered band still needs to be reachable and accepting BLE connections.
+5. After connection, the app reads the band automatically. **Read from band** refreshes its alarm list.
+6. In **On your band**, use **Add band alarm**, edit, enable/disable, or delete. Saving sends the band its updated alarm settings, then reads the settings back. A successful write acknowledgement alone is never displayed as verified success.
+7. Keep the app open through the operation. Use **Disconnect** before returning to Gadgetbridge or Garmin Connect.
+
+If `getDevices()` is unavailable or fails in your browser, the app explains that limitation and keeps the explicit chooser available. Browser grants belong to the website origin and browser profile; they are separate from Android pairing and from other browsers or companion apps.
 
 Before each mutation, the app re-reads the band and checks that its settings have not changed since the displayed snapshot. Conflicts refresh the list and stop the write. Rejected or interrupted transfers leave the state unconfirmed until another successful read. There is no automatic retry of an uncertain write. Up to 10 alarms can be managed; the firmware confirms the actual supported settings. Labels remain local because CIRQA has no screen. Times use the band's local clock; this app does not adjust that clock.
 

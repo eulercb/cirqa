@@ -75,3 +75,9 @@ The implementation in `src/garmin/` now contains:
 4. Delete one of multiple alarms and confirm the others remain unchanged. Delete the last alarm and confirm the band reports no alarms; if the firmware retains an alarm, the PWA must show the read-back mismatch rather than success.
 5. Change alarms using the other app between a PWA read and edit. The PWA must refresh and reject the stale write. Disconnect Bluetooth during a transfer; reconnect and read the actual state before another change.
 6. If a step fails, retain the exact UI error and firmware/browser versions. Do not repeat an uncertain upload blindly or add speculative protocol commands. A real-device capture or authoritative protocol fixture is needed to diagnose firmware differences.
+
+## Reusing an already permitted band
+
+The transport accepts a `BluetoothDevice` previously returned by the current browser's `navigator.bluetooth.getDevices()`. This avoids a new `requestDevice()` chooser/scan; it still uses the ordinary GATT connection and Garmin handshake. On load, the UI lists previously permitted CIRQA devices without automatically connecting. It provides explicit reconnect, refresh, and first-permission chooser actions.
+
+`getDevices()` is an origin-scoped browser permission list, not Android's bonded-device list. A device paired only through Android or Gadgetbridge will not appear without an initial website grant. First permission requires the browser chooser to discover the band, and subsequent connections still require a reachable, connectable band. No MAC address access, Android pairing reset, unpairing or permission bypass is used. If enumeration is unsupported or fails, the ordinary chooser remains available. Tests cover a remembered device reconnecting after reload without a chooser, empty/failed permission enumeration, and an unreachable remembered device.

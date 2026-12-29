@@ -2,7 +2,7 @@ import { days, repeatLabel } from "./alarms";
 import { GarminClient } from "./garmin/client";
 import { AlarmSync } from "./garmin/sync";
 import { MAX_ALARMS, type BandAlarm } from "./garmin/fit";
-import { type BluetoothAccess } from "./garmin/transport";
+import { type BandDevice, type BluetoothAccess } from "./garmin/transport";
 const escape = (s: string) =>
   s.replace(
     /[&<>"']/g,
@@ -14,6 +14,9 @@ const escape = (s: string) =>
 export function initBandUI(notify: (text: string) => void) {
   const client = new GarminClient();
   let connecting = false;
+  let permittedBands: BandDevice[] = [];
+  let permissionState: "loading" | "ready" | "unsupported" | "failed" =
+    "loading";
   let error = "";
   let message = "Connect your CIRQA to read its alarms.";
   let editorAlarm: BandAlarm | undefined;
@@ -23,7 +26,7 @@ export function initBandUI(notify: (text: string) => void) {
   const root = document.createElement("section");
   root.className = "band-alarms";
   root.setAttribute("aria-labelledby", "band-alarms-title");
-  root.innerHTML = `<div class="section-heading"><div><h2 id="band-alarms-title">On your band</h2><p>Garmin CIRQA · Experimental sync</p></div><span class="band-badge" id="band-badge">Disconnected</span></div><p id="band-message" role="status"></p><p id="band-error" class="error" role="alert"></p><div class="band-toolbar"><button class="secondary" id="read-band">Read from band</button><button class="primary" id="add-band">＋ Add band alarm</button><button class="secondary" id="disconnect-band">Disconnect</button></div><div id="band-alarm-list"></div><p class="hint">Band times use the band’s local clock. Labels in local plans stay on this browser. Up to 10 alarms; the band confirms supported settings.</p>`;
+  root.innerHTML = `<div class="section-heading"><div><h2 id="band-alarms-title">On your band</h2><p>Garmin CIRQA · Experimental sync</p></div><span class="band-badge" id="band-badge">Disconnected</span></div><p id="band-message" role="status"></p><p id="band-error" class="error" role="alert"></p><div class="saved-bands"><p id="saved-bands-message"></p><div id="saved-band-list"></div><div class="band-toolbar"><button class="secondary" id="refresh-bands">Refresh allowed bands</button><button class="secondary" id="choose-band">Find and allow band</button></div></div><div class="band-toolbar"><button class="secondary" id="read-band">Read from band</button><button class="primary" id="add-band">＋ Add band alarm</button><button class="secondary" id="disconnect-band">Disconnect</button></div><div id="band-alarm-list"></div><p class="hint">Band times use the band’s local clock. Labels in local plans stay on this browser. Up to 10 alarms; the band confirms supported settings.</p>`;
   document.querySelector(".alarm-section")!.before(root);
   const dialogs = document.createElement("div");
   dialogs.innerHTML = `<dialog id="band-editor" aria-labelledby="band-editor-title"><form id="band-form"><div class="dialog-heading"><h2 id="band-editor-title">New band alarm</h2><button class="icon-button" type="button" id="band-editor-close" aria-label="Close band alarm editor">×</button></div><label class="field">Band alarm time<input id="band-time" type="time" required value="07:00"></label><fieldset><legend>Band repeat days</legend><div class="days">${days.map((day, i) => `<label><input type="checkbox" name="band-day" value="${i}"><span>${day}</span></label>`).join("")}</div><p class="hint">No days selected means a once-only alarm.</p></fieldset><label class="enabled-field">Enabled on band<input type="checkbox" id="band-enabled" checked role="switch"></label><p class="hint">Saving writes to your band, then reads its alarms back to confirm. Keep the band nearby and this app open.</p><p class="error" role="alert" id="band-editor-error"></p><div class="dialog-actions"><button class="secondary" type="button" id="band-editor-cancel">Cancel</button><button class="primary" id="band-save">Save to band</button></div></form></dialog><dialog id="band-delete" aria-labelledby="band-delete-title"><h2 id="band-delete-title">Delete from band?</h2><p id="band-delete-description"></p><p>This updates the band’s alarm list. Other alarms will be kept.</p><p class="error" role="alert" id="band-delete-error"></p><div class="dialog-actions"><button class="secondary" id="band-delete-cancel">Keep band alarm</button><button class="danger" id="band-delete-confirm">Delete from band</button></div></dialog>`;
@@ -41,8 +44,29 @@ export function initBandUI(notify: (text: string) => void) {
       ? "Connecting…"
       : connected
         ? "Connection details"
-        : "Connect band";
-    $<HTMLButtonElement>("connect").disabled = connecting;
+        : permittedBands.length === 1
+          ? "Reconnect band"
+          : "Connect band";
+    $<HTMLButtonElement>("connect").disabled = busy;
+    $<HTMLButtonElement>("choose-band").disabled = busy || connected;
+    $<HTMLButtonElement>("refresh-bands").disabled =
+      busy || permissionState === "loading";
+    $("saved-bands-message").textContent =
+      permissionState === "loading"
+        ? "Checking this browser’s previously allowed bands…"
+        : permissionState === "unsupported"
+          ? "This browser cannot list previously allowed bands. Use Find and allow band to select your CIRQA."
+          : permissionState === "failed"
+            ? "Could not check browser device permissions. Refresh the list or use Find and allow band."
+            : permittedBands.length
+              ? "Previously allowed by this browser. Reconnect directly without opening the device chooser. The band must still be nearby and accepting Bluetooth connections."
+              : "No CIRQA has been allowed for this site in this browser. Android’s paired-device list is separate. Use Find and allow band while CIRQA is discoverable to grant access once.";
+    $("saved-band-list").innerHTML = permittedBands
+      .map(
+        (band, i) =>
+          `<button class="secondary" data-permitted-index="${i}" ${busy || connected ? "disabled" : ""}>Reconnect ${escape(band.name || "CIRQA Smart Band")}${permittedBands.length > 1 ? ` (${i + 1})` : ""}</button>`,
+      )
+      .join("");
     document.querySelector(".connection")!.textContent = connected
       ? `Connected · Software ${client.version || "unknown"}`
       : "Band not connected";
@@ -101,7 +125,32 @@ export function initBandUI(notify: (text: string) => void) {
     }
     render();
   }
-  async function connect() {
+  async function refreshPermittedBands() {
+    const bluetooth = (navigator as unknown as { bluetooth?: BluetoothAccess })
+      .bluetooth;
+    if (!supported() || !bluetooth?.getDevices) {
+      permittedBands = [];
+      permissionState = "unsupported";
+      render();
+      return;
+    }
+    permissionState = "loading";
+    render();
+    try {
+      const devices = await bluetooth.getDevices();
+      permittedBands = devices.filter(
+        (band, index) =>
+          band.name === "CIRQA Smart Band" &&
+          devices.findIndex((other) => other.id === band.id) === index,
+      );
+      permissionState = "ready";
+    } catch {
+      permittedBands = [];
+      permissionState = "failed";
+    }
+    render();
+  }
+  async function connect(permittedDevice?: BandDevice, chooseNew = false) {
     if (!supported()) {
       error =
         "Web Bluetooth requires HTTPS and a supported browser, such as Chrome on Android or desktop. Safari on iPhone does not support it.";
@@ -113,24 +162,41 @@ export function initBandUI(notify: (text: string) => void) {
       await read();
       return;
     }
+    if (!chooseNew && !permittedDevice) {
+      if (permittedBands.length === 1) permittedDevice = permittedBands[0];
+      else if (permittedBands.length > 1) {
+        $("saved-band-list").scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
+        notify("Choose which allowed band to reconnect below.");
+        return;
+      }
+    }
     connecting = true;
     error = "";
     render();
     try {
       await client.connect(
         (navigator as unknown as { bluetooth: BluetoothAccess }).bluetooth,
+        permittedDevice,
       );
       connecting = false;
       await read();
     } catch (e) {
       error =
         (e as Error).name === "NotFoundError"
-          ? "No band was selected. Put CIRQA in pairing mode and try again."
-          : (e as Error).message;
+          ? "No band was selected. Android pairing does not grant this site permission. Make CIRQA discoverable and use Find and allow band, or reconnect a previously allowed band."
+          : (e as Error).name === "NetworkError"
+            ? "The band is not reachable. Keep it nearby, pause other companion apps, and make sure it is accepting Bluetooth connections. Android pairing alone does not guarantee that it is connectable."
+            : (e as Error).name === "SecurityError"
+              ? "Browser access to this band or its Garmin service was denied. Use Find and allow band to grant access again."
+              : (e as Error).message;
       message = "Connection was not completed.";
     } finally {
       connecting = false;
       render();
+      void refreshPermittedBands();
     }
   }
   async function change(
@@ -172,6 +238,16 @@ export function initBandUI(notify: (text: string) => void) {
     $("band-editor-error").textContent = "";
     editor.showModal();
   }
+  $("saved-band-list").onclick = (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>(
+      "[data-permitted-index]",
+    );
+    if (!button || button.disabled) return;
+    const band = permittedBands[Number(button.dataset.permittedIndex)];
+    if (band) void connect(band);
+  };
+  $("choose-band").onclick = () => void connect(undefined, true);
+  $("refresh-bands").onclick = () => void refreshPermittedBands();
   $("add-band").onclick = () => openEditor();
   $("read-band").onclick = () => void read();
   $("disconnect-band").onclick = () => {
@@ -285,4 +361,5 @@ export function initBandUI(notify: (text: string) => void) {
       deleteDialog.close();
   };
   render();
+  void refreshPermittedBands();
 }
