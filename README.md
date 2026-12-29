@@ -1,28 +1,37 @@
 # CIRQA
 
-A lightweight, installable alarm planner for the CIRQA smart band. Built with TypeScript, Vite and Workbox, deployed as a static PWA on GitHub Pages.
+An installable, offline-capable alarm manager for the **Garmin CIRQA Smart Band**, targeting software **5.20**. Built with TypeScript, Vite and Workbox and deployed as a static PWA.
 
-## Current capabilities
+## Bluetooth alarm management
 
-- Create, edit, delete and enable/disable alarm plans.
-- Select repeat days, or plan a single next occurrence; display the next planned time in the device's local timezone.
-- Keep plans in local browser storage, including offline after the initial successful load.
-- Install through supported browsers; responsive phone and desktop layout.
+1. Open the app over HTTPS in a browser with Web Bluetooth, such as Chrome on Android or desktop. **Safari on iPhone does not support Web Bluetooth.** Installing a PWA does not change browser support.
+2. Keep CIRQA nearby, put it into its pairing/discovery mode, and pause Gadgetbridge or Garmin Connect so another app is not using the connection. Complete any pairing prompt from your operating system.
+3. Choose **Connect band**, then select **CIRQA Smart Band** in the browser chooser. The app reads the band automatically. **Read from band** refreshes the list.
+4. In **On your band**, use **Add band alarm**, edit, enable/disable, or delete. Saving sends the band its updated alarm settings, then reads the settings back. A successful write acknowledgement alone is never displayed as verified success.
+5. Keep the app open through the operation. Use **Disconnect** before returning to Gadgetbridge or Garmin Connect.
 
-**Band integration is pending.** This version does not pair with a band, read its existing alarms, write alarms, or deliver notifications/vibrations. Local plans are not a backup of the band's actual alarm state. A once-only plan is not automatically disabled after its time passes, because nothing executes it. Next occurrence is a planning preview. Clearing browser/site storage deletes local plans. Different browsers and installations do not share storage.
+Before each mutation, the app re-reads the band and checks that its settings have not changed since the displayed snapshot. Conflicts refresh the list and stop the write. Rejected or interrupted transfers leave the state unconfirmed until another successful read. There is no automatic retry of an uncertain write. Up to 10 alarms can be managed; the firmware confirms the actual supported settings. Labels remain local because CIRQA has no screen. Times use the band's local clock; this app does not adjust that clock.
 
-The target is confirmed as Garmin CIRQA Smart Band, software 5.20. The user reports working alarm control in Gadgetbridge. Current Gadgetbridge source confirms CIRQA support and FIT-based alarm uploads. Session handling, alarm reads and hardware validation remain to implement; see [integration research](docs/garmin-integration.md). Web Bluetooth requires HTTPS and a compatible browser (typically Chrome on Android/desktop); iOS Safari does not support Web Bluetooth. A PWA does not bypass browser restrictions. Do not guess Bluetooth write commands.
+**Hardware validation is still required.** The implementation is tested against a scripted GATT peer and Garmin's official FIT decoder, not a physical CIRQA. The peer validates the implemented message sequence but is not independent evidence that firmware 5.20 supports every step. In particular, deletion of the last alarm and settings-file exposure must be checked on hardware. If the band returns different settings after an upload, the app shows those actual settings and reports the mismatch.
 
-## Develop
+This initial adapter supports Garmin ML/GFDI, FileAccess V2 reads with zlib-compressed settings, and FIT settings uploads. It deliberately fails without writing if the band does not expose readable settings, reports ambiguous settings files, or requires reliable ML (MLR), an application-layer secure session, or the realtime-settings alarm API. OS-managed Bluetooth pairing remains in place. It does not reset/unpair the band, provide authentication workarounds, or fetch/archive activity or health data. See [protocol details and hardware checks](docs/garmin-integration.md).
 
-Use Node.js 24 and npm 11 (see `.nvmrc`). No backend, database or credentials are required for local development.
+## Local plans and offline use
+
+**Local plans** are separate browser-only drafts. They never automatically replace the band's alarms. Use the controls in **On your band** to manage active band alarms. Clearing site storage deletes local plans; different browsers do not share them. Once-only local plans show the next occurrence as a preview and do not execute notifications or vibration.
+
+After the first successful load, the app shell and local plans work offline. Bluetooth operations do not require an internet connection, but they do require the nearby band and browser permission. Confirmed band snapshots are held only in memory and cleared on disconnect. New service workers activate after existing app windows close; reopen the app to receive an update.
+
+## Develop and test
+
+Use Node.js 24 (`.nvmrc`) and npm 11. No backend, database, secrets or Garmin account is required.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-For a restricted writable home, set `npm_config_cache=/workspace/.npm` before npm commands. The app runs on port 5173 by default. Do not expose the Vite development server as a production service.
+If the home directory is not writable, set `npm_config_cache=/workspace/.npm` before npm commands. Development defaults to port 5173.
 
 ```sh
 npm run build
@@ -31,16 +40,18 @@ npm test
 npm run preview -- --port 4173
 ```
 
-`npm test` starts a production preview automatically. On Linux it uses `/usr/bin/chromium` locally; set `CHROMIUM_PATH` to another installed executable if necessary. CI uses the Playwright-managed browser. The suite exercises CRUD, repeat selection, persistence, offline reload/editing, mobile layout, storage failures and text escaping. Build output is in `dist/`. Build-only dependency overrides keep glob/minimatch on patched releases; the production service-worker build is verified with these versions.
+`npm test` starts a production preview automatically. Locally it uses `/usr/bin/chromium`; set `CHROMIUM_PATH` to another installed executable. CI installs Playwright's managed Chromium. Tests cover local CRUD/offline storage, Garmin framing, FIT encoding/checksums, independent official FIT SDK validation, fragmented GATT notifications, settings transfer, actual UI CRUD against a scripted Bluetooth peer, conflicts, cancellation, rejected and unapplied uploads, corruption and disconnects. The scripted peer uses the minimum 20-byte ATT payload. No hardware tests have been run.
 
-The service worker caches the application shell, not external APIs. A new worker activates after existing app windows close, so reopen the app to receive an update. App icons and fonts work offline; no third-party runtime resources are needed.
+`@garmin/fitsdk` is a **development-only validation tool** under Garmin's FIT Protocol License. It is not bundled with or copied into the app. The application uses its own FIT codec. Build-only glob/minimatch overrides keep those dependencies on patched releases. Output is in `dist/`.
 
-## GitHub Pages and domain
+## Deployment
 
-`.github/workflows/pages.yml` builds, tests and deploys on every push to `main`. It can also be triggered manually. Pages must use **GitHub Actions** as its build source. The `github-pages` environment must permit deployments from `main`.
+`.github/workflows/pages.yml` builds, tests and deploys every push to `main`, and supports manual dispatch. In repository **Settings → Pages**, select **GitHub Actions** as the source and set the custom domain to **cirqa.zen.dev.br**. The `github-pages` environment must permit deployment from `main`.
 
-The production domain is **https://cirqa.zen.dev.br**. `public/CNAME` is included in every build; the repository Pages custom domain must also be set to `cirqa.zen.dev.br` (the CNAME artifact alone does not configure an Actions-based Pages site).
+`public/CNAME` is copied into the build. The DNS CNAME should point `cirqa.zen.dev.br` to `eulercb.github.io`, without a scheme or path. Enable HTTPS enforcement after GitHub provisions the certificate. The artifact's CNAME alone does not configure a custom domain for Actions-based Pages. If GitHub requests domain verification, add its displayed TXT record. Do not store access tokens in the repository.
 
-The DNS CNAME should target `eulercb.github.io` without a scheme or path. Keep HTTPS enforcement enabled when GitHub finishes provisioning the domain certificate. DNS and certificate issuance may take time. If GitHub requests domain ownership verification, add the TXT record shown in GitHub Settings → Pages. Never add authentication tokens to this repository.
+The app uses the custom domain root, not `/cirqa/`. Removing that domain requires updating Vite's base, manifest paths, icon URLs and service worker registration/scope.
 
-This app is configured for the custom domain root, not a `/cirqa/` subpath. If removing the custom domain, adjust Vite's base, manifest paths, icon paths and service worker registration/scope accordingly.
+## License
+
+AGPL-3.0-or-later. Garmin protocol code is adapted from Gadgetbridge with attribution in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The app footer links to its corresponding source. See [LICENSE](LICENSE). This project is independent of Garmin.

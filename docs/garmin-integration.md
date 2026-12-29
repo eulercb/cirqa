@@ -39,9 +39,9 @@ Codeberg became reachable on the next investigation. The current tree root repor
 | [Connect IQ SDK](https://developer.garmin.com/connect-iq/overview/) | Device apps, widgets, watch faces and data fields | A wearable app platform. CIRQA compatibility and access to its built-in alarms must not be assumed. The mobile companion SDK communicates with a Connect IQ app on a compatible device; it is not a generic band-management API. |
 | [FIT JavaScript SDK](https://github.com/garmin/fit-javascript-sdk) | Browser/Node-compatible FIT data decoding and encoding | Useful for FIT structure, integrity validation and fixtures. It does not supply Garmin BLE session initialization or the settings-file upload protocol. Its public profile must be checked for the proprietary settings fields used by Gadgetbridge. |
 
-The official SDKs can complement Gadgetbridge research, but no publicly inspected SDK establishes end-to-end CIRQA alarm management from a browser. Do not add a native SDK dependency to the static web app or claim that FIT support alone enables sync. No SDK license has been accepted and no enterprise access has been requested.
+The official SDKs can complement Gadgetbridge research, but no publicly inspected SDK establishes end-to-end CIRQA alarm management from a browser. Do not add a native SDK dependency to the static web app or claim that FIT support alone enables sync. No enterprise access has been requested. The public FIT SDK is used only as a development validation tool under its own FIT Protocol License.
 
-## Next implementation checks
+## Original implementation checklist
 
 1. Complete the current Garmin alarm read path, pairing/session initialization and protocol-test investigation. Pin downloaded sources to the same commit and establish license obligations before adapting implementation code.
 2. Check whether the required transport works with Web Bluetooth's characteristic notification/write APIs. Browsers cannot request an Android-style MTU; respect their supported write sizes. Verify pairing through the supported OS/browser flow.
@@ -50,4 +50,28 @@ The official SDKs can complement Gadgetbridge research, but no publicly inspecte
 5. Implement explicit write synchronization only after a successful read. Preserve unsupported settings, require device acknowledgements and read back the resulting alarms. Never mark local plans as synced after merely sending a write.
 6. Verify creation, editing, enabling/disabling and deletion on the actual CIRQA software 5.20. Test disconnects, rejected writes and reconnects. The Cloud machine does not have access to the user's Bluetooth radio.
 
-Until this is complete, the app remains a local alarm planner. It does not manage active alarms on the band.
+The browser implementation below now provides this integration path. Its physical-device acceptance checks remain outstanding.
+
+## Browser implementation
+
+The implementation in `src/garmin/` now contains:
+
+- `transport.ts`: explicit CIRQA chooser, Garmin ML service/characteristic discovery, client-scoped close/register, serialized 20-byte ATT writes, bounded COBS reassembly and cleanup on disconnect.
+- `binary.ts`: checked binary readers/writers, FIT/GFDI CRC-16 and COBS frames.
+- `protobuf.ts` and `client.ts`: capability and device-information exchange, negotiated GFDI packet sizes, bounded protobuf fragmentation, FileAccess V2 settings listing/pull, a plain ML transfer pipe with native zlib decompression, create/upload/chunk acknowledgements and sync-complete handling. No activity files are requested or marked synced. The client's capability reply advertises only the FIT link, sync, host-initiated sync, ML and SYNC_2 support used by the adapter; unsupported phone-service requests are not implemented.
+- `fit.ts`: FIT file integrity validation, alarm records and legacy settings arrays, Monday-first day masks, once-only bit 128, preservation of unknown non-developer alarm fields, vibration for newly created CIRQA alarms and settings-file creation. The upload uses the same complete-list/renumbered-index strategy as Gadgetbridge. Last-alarm deletion uses an empty FIT settings update and is accepted by the UI only if read-back confirms no alarms.
+- `sync.ts`: a confirmed in-memory snapshot, serialized operations, a fresh read and conflict check before mutation, and read-back comparison after upload. Local labels are never represented as band features.
+- `band-ui.ts`: separate confirmed band alarms and local plans, direct band CRUD, disabled controls during operations, explicit deletion confirmation, visible failures and no automatic retries.
+
+`tests/fixtures/band.ts` is a scripted GATT peer, not a radio emulator or an independent vendor implementation. Tests validate the real browser/client/transport flow against it, including fragmented protobuf replies and zlib settings transfer. Garmin's official JavaScript FIT SDK independently validates generated files in a development-only test; no official SDK code is included in the production bundle.
+
+**Not yet verified:** physical pairing, settings-file listing/access, accepted capability flags, plain ML support, application-layer authentication requirements, complete-list replacement semantics and once-only behavior on CIRQA software 5.20. Reliable ML, realtime-settings alarms, application-layer secure sessions, big-endian alarm settings and compressed-timestamp settings records are explicitly unsupported. The adapter reports these cases instead of guessing or silently downgrading them.
+
+### Hardware acceptance procedure
+
+1. Open the deployed HTTPS app in Chrome on Android or a desktop with a Bluetooth adapter. Pause other companion apps and pair/select CIRQA. Verify that the app reports software 5.20 and reads the same alarm times/days/enabled states shown by Gadgetbridge (check the apps one at a time).
+2. Create a vibration alarm a few minutes ahead, save and wait for read-back confirmation. Disconnect the PWA and verify the alarm in Gadgetbridge and on the band at the scheduled time.
+3. Reconnect/read, edit its time and weekdays, then disable/re-enable it. Verify each result independently in Gadgetbridge after disconnecting the PWA.
+4. Delete one of multiple alarms and confirm the others remain unchanged. Delete the last alarm and confirm the band reports no alarms; if the firmware retains an alarm, the PWA must show the read-back mismatch rather than success.
+5. Change alarms using the other app between a PWA read and edit. The PWA must refresh and reject the stale write. Disconnect Bluetooth during a transfer; reconnect and read the actual state before another change.
+6. If a step fails, retain the exact UI error and firmware/browser versions. Do not repeat an uncertain upload blindly or add speculative protocol commands. A real-device capture or authoritative protocol fixture is needed to diagnose firmware differences.

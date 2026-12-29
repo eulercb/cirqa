@@ -1,10 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 async function add(page: Page, name = 'Morning walk') {
-  await page.getByRole('button',{name:'Add alarm',exact:false}).click();
+  await page.getByRole('button',{name:'Add local plan',exact:false}).click();
   await page.getByLabel('Time',{exact:true}).fill('07:30');
   await page.getByLabel('Label',{exact:true}).fill(name);
   await page.getByRole('checkbox',{name:'Mon',exact:true}).check();
-  await page.getByRole('button',{name:'Save alarm',exact:true}).click();
+  await page.getByRole('button',{name:'Save local plan',exact:true}).click();
 }
 test('create, persist, edit, toggle, filter and delete an alarm',async({page})=>{
   await page.goto('/');
@@ -19,7 +19,7 @@ test('create, persist, edit, toggle, filter and delete an alarm',async({page})=>
   await page.getByRole('button',{name:'Edit Morning walk',exact:true}).click();
   await page.getByLabel('Time',{exact:true}).fill('08:45');
   await page.getByLabel('Label',{exact:true}).fill('Start the day');
-  await page.getByRole('button',{name:'Save alarm',exact:true}).click();
+  await page.getByRole('button',{name:'Save local plan',exact:true}).click();
   await expect(card).toContainText('08:45');
   await page.getByRole('switch',{name:'Disable Start the day'}).click();
   await expect(card).toContainText('Paused');
@@ -48,15 +48,15 @@ test('offline app shell and stored alarms survive reload',async({page,context})=
   await expect(page.getByText('Offline · Changes save on this device')).toBeVisible();
   await page.getByRole('button',{name:'Edit Morning walk',exact:true}).click();
   await page.getByLabel('Label',{exact:true}).fill('Offline reminder');
-  await page.getByRole('button',{name:'Save alarm',exact:true}).click();
+  await page.getByRole('button',{name:'Save local plan',exact:true}).click();
   await page.reload();
   await expect(page.locator('.alarm-card')).toContainText('Offline reminder');
 });
-test('unsupported band sync is explained honestly',async({page})=>{
+test('band connection requirements are explained',async({page})=>{
   await page.goto('/');
-  await page.getByRole('button',{name:'Connection details'}).click();
-  await expect(page.getByRole('heading',{name:'Band sync is coming next'})).toBeVisible();
-  await expect(page.getByText('Safari on iPhone does not support it.',{exact:false})).toBeVisible();
+  await page.getByRole('button',{name:'Your band',exact:false}).click();
+  await expect(page.getByRole('heading',{name:'Connect your Garmin CIRQA'})).toBeVisible();
+  await expect(page.locator('#band-dialog').getByText('Safari on iPhone does not support it.',{exact:false})).toBeVisible();
 });
 test('mobile layout stays within viewport and editor works',async({page})=>{
   await page.setViewportSize({width:390,height:844});
