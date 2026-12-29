@@ -11,7 +11,7 @@ A lightweight, installable alarm planner for the CIRQA smart band. Built with Ty
 
 **Band integration is pending.** This version does not pair with a band, read its existing alarms, write alarms, or deliver notifications/vibrations. Local plans are not a backup of the band's actual alarm state. A once-only plan is not automatically disabled after its time passes, because nothing executes it. Next occurrence is a planning preview. Clearing browser/site storage deletes local plans. Different browsers and installations do not share storage.
 
-We need the exact band model and documented Bluetooth service/characteristic IDs, authentication and alarm encoding to implement hardware integration. Web Bluetooth requires HTTPS and a compatible browser (typically Chrome on Android/desktop); iOS Safari does not support Web Bluetooth. A PWA does not bypass browser restrictions. Do not guess Bluetooth write commands.
+The target is confirmed as Garmin CIRQA Smart Band, software 5.20. The user reports working alarm control in Gadgetbridge. Current Gadgetbridge source is needed to establish its Bluetooth session and alarm protocol; see [integration research](docs/garmin-integration.md). Web Bluetooth requires HTTPS and a compatible browser (typically Chrome on Android/desktop); iOS Safari does not support Web Bluetooth. A PWA does not bypass browser restrictions. Do not guess Bluetooth write commands.
 
 ## Develop
 
