@@ -1,5 +1,5 @@
-import { test, expect } from '@playwright/test';
-async function add(page, name = 'Morning walk') {
+import { test, expect, type Page } from '@playwright/test';
+async function add(page: Page, name = 'Morning walk') {
   await page.getByRole('button',{name:'Add alarm',exact:false}).click();
   await page.getByLabel('Time',{exact:true}).fill('07:30');
   await page.getByLabel('Label',{exact:true}).fill(name);

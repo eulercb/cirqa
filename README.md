@@ -31,7 +31,7 @@ npm test
 npm run preview -- --port 4173
 ```
 
-`npm test` starts a production preview automatically. On Linux it uses `/usr/bin/chromium` locally; set `CHROMIUM_PATH` to another installed executable if necessary. CI uses the Playwright-managed browser. The suite exercises CRUD, repeat selection, persistence, offline reload/editing, mobile layout, storage failures and text escaping. Build output is in `dist/`.
+`npm test` starts a production preview automatically. On Linux it uses `/usr/bin/chromium` locally; set `CHROMIUM_PATH` to another installed executable if necessary. CI uses the Playwright-managed browser. The suite exercises CRUD, repeat selection, persistence, offline reload/editing, mobile layout, storage failures and text escaping. Build output is in `dist/`. Build-only dependency overrides keep glob/minimatch on patched releases; the production service-worker build is verified with these versions.
 
 The service worker caches the application shell, not external APIs. A new worker activates after existing app windows close, so reopen the app to receive an update. App icons and fonts work offline; no third-party runtime resources are needed.
 
